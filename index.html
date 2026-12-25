@@ -1,0 +1,617 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neon Dash Game</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: radial-gradient(circle at top, #24245a, #080a17 70%);
+    font-family: Arial, sans-serif;
+    color: white;
+}
+
+.game-container {
+    width: 92%;
+    max-width: 950px;
+}
+
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+h1 {
+    font-size: 30px;
+    letter-spacing: 4px;
+}
+
+h1 span {
+    color: #67f5ff;
+}
+
+.score-box {
+    display: flex;
+    gap: 15px;
+}
+
+.score-card {
+    padding: 12px 18px;
+    background: #ffffff12;
+    border: 1px solid #ffffff30;
+    border-radius: 12px;
+}
+
+.score-card small {
+    display: block;
+    color: #aaa;
+}
+
+.score-card strong {
+    font-size: 22px;
+}
+
+.game-box {
+    position: relative;
+    overflow: hidden;
+    border: 2px solid #67f5ff;
+    border-radius: 18px;
+    box-shadow: 0 0 35px #67f5ff55;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #111735;
+    touch-action: manipulation;
+}
+
+.overlay {
+    position: absolute;
+    inset: 0;
+    background: #080a17cc;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+}
+
+.overlay h2 {
+    font-size: 45px;
+    margin-bottom: 15px;
+}
+
+.overlay p {
+    margin-bottom: 20px;
+    color: #ccc;
+}
+
+button {
+    padding: 13px 30px;
+    border: none;
+    border-radius: 30px;
+    background: #67f5ff;
+    color: #080a17;
+    font-weight: bold;
+    cursor: pointer;
+    font-size: 16px;
+}
+
+.controls {
+    margin-top: 18px;
+    color: #aaa;
+    text-align: center;
+    line-height: 2;
+}
+</style>
+</head>
+
+<body>
+
+<div class="game-container">
+
+    <div class="header">
+        <h1>NEON <span>DASH</span></h1>
+
+        <div class="score-box">
+            <div class="score-card">
+                <small>SCORE</small>
+                <strong id="score">0</strong>
+            </div>
+
+            <div class="score-card">
+                <small>BEST</small>
+                <strong id="best">0</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="game-box">
+
+        <canvas id="game" width="950" height="480"></canvas>
+
+        <div class="overlay" id="overlay">
+            <div>
+                <h2>READY?</h2>
+                <p>Jump over obstacles and beat your high score!</p>
+                <button onclick="startGame()">START GAME</button>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="controls">
+        SPACE / UP ARROW = JUMP<br>
+        DOWN ARROW = SLIDE<br>
+        MOBILE = TAP TO JUMP
+    </div>
+
+</div>
+
+<script>
+
+// ===============================
+// CHARACTER AND AUDIO
+// ===============================
+
+// Replace with your own PNG filename
+const characterImage = new Image();
+characterImage.src = "images.jpg";
+
+// Replace with your own audio filenames
+const jumpSound = new Audio("ma-ka-bhosda-aag.mp3");
+const slideSound = new Audio("ma-ka-bhosda-aag.mp3");
+const deathSound = new Audio("kbc-question.mp3");
+
+jumpSound.volume = 0.8;
+slideSound.volume = 0.8;
+deathSound.volume = 0.8;
+
+// ===============================
+// GAME SETTINGS
+// ===============================
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const W = canvas.width;
+const H = canvas.height;
+const ground = 390;
+
+let player = {
+    x: 120,
+    y: ground - 75,
+    width: 75,
+    height: 75,
+    velocityY: 0,
+    jumping: false,
+    sliding: false,
+    slideTime: 0
+};
+
+let obstacles = [];
+let particles = [];
+
+let score = 0;
+let best = Number(localStorage.getItem("bestScore") || 0);
+let speed = 6;
+let frame = 0;
+let playing = false;
+let gameOver = false;
+
+document.getElementById("best").innerText = best;
+
+// ===============================
+// SOUND FUNCTION
+// ===============================
+
+function playSound(sound) {
+    try {
+        sound.pause();
+        sound.currentTime = 0;
+        sound.play().catch(() => {});
+    } catch (e) {}
+}
+
+// ===============================
+// START GAME
+// ===============================
+
+function startGame() {
+
+    player.y = ground - player.height;
+    player.velocityY = 0;
+    player.jumping = false;
+    player.sliding = false;
+    player.slideTime = 0;
+
+    obstacles = [];
+    particles = [];
+
+    score = 0;
+    speed = 6;
+    frame = 0;
+
+    playing = true;
+    gameOver = false;
+
+    document.getElementById("overlay").style.display = "none";
+}
+
+// ===============================
+// JUMP
+// ===============================
+
+function jump() {
+
+    if (!playing) {
+        if (gameOver) startGame();
+        return;
+    }
+
+    if (!player.jumping && !player.sliding) {
+
+        player.velocityY = -17;
+        player.jumping = true;
+
+        playSound(jumpSound);
+        createParticles(player.x + 30, ground, "#67f5ff");
+    }
+}
+
+// ===============================
+// SLIDE
+// ===============================
+
+function slide() {
+
+    if (!playing) return;
+
+    if (!player.jumping && !player.sliding) {
+
+        player.sliding = true;
+        player.slideTime = 35;
+
+        playSound(slideSound);
+    }
+}
+
+// ===============================
+// KEYBOARD CONTROLS
+// ===============================
+
+document.addEventListener("keydown", function(e) {
+
+    if (e.code === "Space" || e.code === "ArrowUp") {
+        e.preventDefault();
+        jump();
+    }
+
+    if (e.code === "ArrowDown") {
+        e.preventDefault();
+        slide();
+    }
+
+});
+
+// Mobile controls
+canvas.addEventListener("pointerdown", function() {
+    jump();
+});
+
+// ===============================
+// OBSTACLES
+// ===============================
+
+function createObstacle() {
+
+    let type = Math.random() < 0.7 ? "block" : "barrier";
+
+    obstacles.push({
+        x: W,
+        width: type === "block" ? 45 : 85,
+        height: type === "block" ? 55 : 25,
+        type: type
+    });
+}
+
+// ===============================
+// PARTICLES
+// ===============================
+
+function createParticles(x, y, color) {
+
+    for (let i = 0; i < 12; i++) {
+
+        particles.push({
+            x: x,
+            y: y,
+            vx: (Math.random() - 0.5) * 7,
+            vy: (Math.random() - 0.5) * 7,
+            life: 30,
+            color: color
+        });
+    }
+}
+
+// ===============================
+// BACKGROUND
+// ===============================
+
+function drawBackground() {
+
+    let gradient = ctx.createLinearGradient(0, 0, 0, H);
+
+    gradient.addColorStop(0, "#101735");
+    gradient.addColorStop(1, "#252044");
+
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, W, H);
+
+    // Stars
+    for (let i = 0; i < 55; i++) {
+
+        let x = (i * 173 - frame * 0.3) % W;
+        let y = (i * 71) % 320;
+
+        ctx.fillStyle = "#ffffff88";
+        ctx.fillRect(x, y, 2, 2);
+    }
+
+    // Ground
+    ctx.fillStyle = "#080b1c";
+    ctx.fillRect(0, ground, W, H - ground);
+
+    ctx.fillStyle = "#67f5ff";
+    ctx.fillRect(0, ground, W, 3);
+
+    // Moving ground lines
+    ctx.fillStyle = "#ffffff35";
+
+    for (let x = -(frame * speed % 90); x < W; x += 90) {
+        ctx.fillRect(x, ground + 45, 45, 3);
+    }
+}
+
+// ===============================
+// DRAW CHARACTER
+// ===============================
+
+function drawPlayer() {
+
+    let width = player.sliding ? 90 : player.width;
+    let height = player.sliding ? 42 : player.height;
+
+    let y = player.sliding ? ground - 42 : player.y;
+
+    ctx.save();
+
+    ctx.shadowColor = "#67f5ff";
+    ctx.shadowBlur = 20;
+
+    if (characterImage.complete && characterImage.naturalWidth > 0) {
+
+        ctx.drawImage(
+            characterImage,
+            player.x,
+            y,
+            width,
+            height
+        );
+
+    } else {
+
+        ctx.fillStyle = "#67f5ff";
+        ctx.fillRect(player.x, y, width, height);
+    }
+
+    ctx.restore();
+}
+
+// ===============================
+// DRAW OBSTACLES
+// ===============================
+
+function drawObstacles() {
+
+    obstacles.forEach(o => {
+
+        ctx.save();
+
+        ctx.shadowBlur = 20;
+
+        if (o.type === "block") {
+            ctx.shadowColor = "#ff5ebc";
+            ctx.fillStyle = "#ff5ebc";
+        } else {
+            ctx.shadowColor = "#ffe28a";
+            ctx.fillStyle = "#ffe28a";
+        }
+
+        ctx.fillRect(
+            o.x,
+            ground - o.height,
+            o.width,
+            o.height
+        );
+
+        ctx.restore();
+    });
+}
+
+// ===============================
+// COLLISION
+// ===============================
+
+function checkCollision() {
+
+    let px = player.x + 12;
+    let py = player.sliding ? ground - 40 : player.y + 8;
+    let pw = player.sliding ? 65 : 52;
+    let ph = player.sliding ? 35 : 60;
+
+    for (let o of obstacles) {
+
+        let ox = o.x + 5;
+        let oy = ground - o.height + 5;
+
+        if (
+            px < ox + o.width - 10 &&
+            px + pw > ox &&
+            py < oy + o.height &&
+            py + ph > oy
+        ) {
+
+            endGame();
+            return;
+        }
+    }
+}
+
+// ===============================
+// GAME OVER
+// ===============================
+
+function endGame() {
+
+    playing = false;
+    gameOver = true;
+
+    playSound(deathSound);
+
+    if (score > best) {
+
+        best = score;
+
+        localStorage.setItem("bestScore", best);
+
+        document.getElementById("best").innerText = best;
+    }
+
+    document.getElementById("overlay").innerHTML = `
+        <div>
+            <h2>GAME OVER!</h2>
+            <p>Your score: ${score}</p>
+            <button onclick="startGame()">PLAY AGAIN</button>
+        </div>
+    `;
+
+    document.getElementById("overlay").style.display = "flex";
+}
+
+// ===============================
+// UPDATE GAME
+// ===============================
+
+function update() {
+
+    if (!playing) return;
+
+    frame++;
+
+    score = Math.floor(frame / 5);
+
+    speed = Math.min(12, 6 + score * 0.01);
+
+    document.getElementById("score").innerText = score;
+
+    // Gravity
+    player.velocityY += 0.8;
+    player.y += player.velocityY;
+
+    if (player.y >= ground - player.height) {
+
+        player.y = ground - player.height;
+        player.velocityY = 0;
+        player.jumping = false;
+    }
+
+    // Slide timer
+    if (player.sliding) {
+
+        player.slideTime--;
+
+        if (player.slideTime <= 0) {
+            player.sliding = false;
+        }
+    }
+
+    // Spawn obstacles
+    if (frame % 85 === 0) {
+        createObstacle();
+    }
+
+    // Move obstacles
+    obstacles.forEach(o => {
+        o.x -= speed;
+    });
+
+    obstacles = obstacles.filter(o => o.x + o.width > 0);
+
+    checkCollision();
+}
+
+// ===============================
+// DRAW PARTICLES
+// ===============================
+
+function drawParticles() {
+
+    particles.forEach(p => {
+
+        ctx.globalAlpha = p.life / 30;
+        ctx.fillStyle = p.color;
+
+        ctx.fillRect(p.x, p.y, 4, 4);
+
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life--;
+    });
+
+    ctx.globalAlpha = 1;
+
+    particles = particles.filter(p => p.life > 0);
+}
+
+// ===============================
+// MAIN GAME LOOP
+// ===============================
+
+function gameLoop() {
+
+    drawBackground();
+
+    update();
+
+    drawObstacles();
+
+    drawPlayer();
+
+    drawParticles();
+
+    requestAnimationFrame(gameLoop);
+}
+
+gameLoop();
+
+</script>
+
+</body>
+</html>
